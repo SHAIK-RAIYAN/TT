@@ -1,0 +1,17 @@
+{
+  "name": "tempproject",
+  "version": "1.0.0",
+  "description": "",
+  "license": "ISC",
+  "author": "Shaik Raiyan <shaikraiyan2005@gmail.com>",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node --watch index.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "mongoose": "^9.7.4"
+  }
+}
