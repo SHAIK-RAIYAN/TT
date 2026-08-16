@@ -1,0 +1,25 @@
+import cors from "cors";
+import { config } from "dotenv";
+import express from "express";
+import indexRouter from "./routes/index";
+
+config();
+
+const PORT = process.env.PORT;
+
+app.use(express.json());
+app.use(
+  cors({
+    credentials: true,
+  }),
+);
+
+app.use("/", indexRouter);
+
+app.get("/", (req, res) => {
+  res.json({ message: "Welcome to Home" });
+});
+
+app.listen(PORT, () => {
+  console.log("Server Started");
+});
