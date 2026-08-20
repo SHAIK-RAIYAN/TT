@@ -1,7 +1,8 @@
 import express from "express";
-import { userModel } from "../models/userModel";
-import { projectModel } from "./../models/projectModel";
-import taskRouter from "./taskRoute";
+import { userModel } from "../models/userModel.js";
+import { projectModel } from "./../models/projectModel.js";
+import { taskModel } from "./../models/taskModel";
+import taskRouter from "./taskRoute.js";
 
 const router = express.Router();
 
@@ -12,7 +13,7 @@ router.get("/", async (req, res) => {
     const userId = req.userId;
     const user = await userModel.findById(userId);
 
-    const projects = await projectModel.find({
+    const projects = await projectModel.findOne({
       _id: { $in: user.projects },
     });
 
@@ -31,7 +32,7 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ message: "Project name is Required" });
     }
 
-    const projectExists = await projectModel.find({ projectName });
+    const projectExists = await projectModel.findOne({ projectName });
     if (projectExists) {
       return res.status(400).json({
         message: `Project with name '${projectExists.projectName}' already exists`,
@@ -43,9 +44,11 @@ router.post("/", async (req, res) => {
       owner: userId,
     });
 
-    const user = await userModel.findById(userId);
-    user.projects.push(newProject._id);
-    await user.save();
+    await userModel.findByIdAndUpdate(userId, {
+      $push: {
+        projects: newProject._id,
+      },
+    });
 
     return res.status(201).json({ message: "Project created Successfully" });
   } catch (error) {
@@ -61,17 +64,8 @@ router.get("/:projectName", async (req, res) => {
     const userId = req.userId;
     const projectName = req.params.projectName;
 
-    const project = await projectModel.findOne({ projectName });
+    const project = await projectModel.findOne({ projectName, owner: userId });
     if (!project) {
-      return res
-        .status(400)
-        .json({ message: `Project with name '${projectName}'not found.` });
-    }
-
-    const user = await userModel.findById(userId);
-
-    const isUserProject = user.projects.find((pid) => pid === project._id);
-    if (!isUserProject) {
       return res
         .status(400)
         .json({ message: `Project with name '${projectName}'not found.` });
@@ -89,17 +83,8 @@ router.patch("/:projectName", async (req, res) => {
     const projectName = req.params.projectName;
     const newProjectName = req.body.projectName;
 
-    const project = await projectModel.findOne({ projectName });
+    const project = await projectModel.findOne({ projectName, owner: userId });
     if (!project) {
-      return res
-        .status(400)
-        .json({ message: `Project with name '${projectName}'not found.` });
-    }
-
-    const user = await userModel.findById(userId);
-
-    const isUserProject = user.projects.find((pid) => pid.equals(project._id));
-    if (!isUserProject) {
       return res
         .status(400)
         .json({ message: `Project with name '${projectName}'not found.` });
@@ -126,23 +111,21 @@ router.delete("/:projectName", async (req, res) => {
     const userId = req.userId;
     const projectName = req.params.projectName;
 
-    const project = await projectModel.findOne({ projectName });
+    const project = await projectModel.findOne({ projectName, owner: userId });
     if (!project) {
       return res
         .status(400)
         .json({ message: `Project with name '${projectName}' not found.` });
     }
 
-    const user = await userModel.findById(userId);
-
-    const isUserProject = user.projects.find((pid) => pid.equals(project._id));
-    if (!isUserProject) {
-      return res
-        .status(400)
-        .json({ message: `Project with name '${projectName}' not found.` });
-    }
-
+    await userModel.findByIdAndUpdate(userId, {
+      $pull: {
+        projects: project._id,
+      },
+    });
+    await taskModel.deleteMany({ projectId: project._id });
     await projectModel.deleteOne(project._id);
+    res.status(200).json({ message: "Project deleted Successfully" });
   } catch (error) {
     res.status(500).json({
       error: error.message || "Something Went Wrong While deleting Project ",

@@ -1,10 +1,12 @@
 import cors from "cors";
 import { config } from "dotenv";
 import express from "express";
-import indexRouter from "./routes/index";
+import connectDB from "./src/models/db/db.js";
+import indexRouter from "./src/routes/index.js";
 
 config();
 
+const app = express();
 const PORT = process.env.PORT;
 
 app.use(express.json());
@@ -22,4 +24,5 @@ app.get("/", (req, res) => {
 
 app.listen(PORT, () => {
   console.log("Server Started");
+  connectDB();
 });

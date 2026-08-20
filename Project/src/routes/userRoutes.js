@@ -1,16 +1,27 @@
 import { config } from "dotenv";
 import express from "express";
 import jwt from "jsonwebtoken";
-import { JWT_SECRET } from "../config/config";
-import { authMiddleware } from "../middleware/authMiddleware";
-import { userModel } from "../models/userModel";
-import { projectModel } from "./../models/projectModel";
-import projectRouter from "./projectRoute";
+import { JWT_SECRET } from "../config/config.js";
+import { authMiddleware } from "../middleware/authMiddleware.js";
+import { userModel } from "../models/userModel.js";
+import { projectModel } from "./../models/projectModel.js";
+import projectRouter from "./projectRoute.js";
 config();
 
 const router = express.Router();
 
 router.use("/project", authMiddleware, projectRouter);
+
+router.get("/", authMiddleware, async (req, res) => {
+  try {
+    const user = await userModel.findById(req.userId);
+    return res.status(200).json({ user });
+  } catch (error) {
+    res
+      .status(500)
+      .json({ error: error.message || "Error fetching user details" });
+  }
+});
 
 router.post("/signup", async (req, res) => {
   try {
@@ -37,9 +48,13 @@ router.post("/signup", async (req, res) => {
       });
 
       await userModel.findByIdAndUpdate(newUser._id, {
-        ...newUser,
-        projects: [...projects, newProject._id],
+        $push: {
+          projects: newProject._id,
+        },
       });
+      return res
+        .status(201)
+        .json({ message: "User registered and project initialized" });
     }
 
     res.status(201).json({ message: "User Created Successfully" });
@@ -65,9 +80,16 @@ router.post("/signin", async (req, res) => {
       return res.status(400).json({ message: "Username does not exists" });
     }
 
-    const token = jwt.sign(UserExist, JWT_SECRET);
+    if (password !== UserExist.password) {
+      return res.status(400).json({ message: "Incorrect password" });
+    }
 
-    res.cookie(token, token, {
+    const token = jwt.sign(
+      { _id: UserExist._id, username: UserExist.username },
+      JWT_SECRET,
+    );
+
+    res.cookie("token", token, {
       maxAge: 24 * 60 * 60 * 1000,
       httpOnly: true,
       secure: true,

@@ -1,7 +1,7 @@
 import express from "express";
 import mongoose from "mongoose";
-import { projectModel } from "../models/projectModel";
-import { taskModel } from "./../models/taskModel";
+import { projectModel } from "../models/projectModel.js";
+import { taskModel } from "./../models/taskModel.js";
 
 const router = express.Router();
 
