@@ -67,7 +67,7 @@ app.post("/students", async (req, res) => {
       return res.status(400).json({ error: error.message });
     }
     res.status(500).json({ message: "Database error", error: error.message });
-  }
+  }  
 });
 
 app.put("/students/:id", async (req, res) => {

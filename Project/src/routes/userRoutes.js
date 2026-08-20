@@ -2,6 +2,7 @@ import { config } from "dotenv";
 import express from "express";
 import jwt from "jsonwebtoken";
 import { JWT_SECRET } from "../config/config";
+import { authMiddleware } from "../middleware/authMiddleware";
 import { userModel } from "../models/userModel";
 import { projectModel } from "./../models/projectModel";
 import projectRouter from "./projectRoute";
@@ -9,7 +10,7 @@ config();
 
 const router = express.Router();
 
-router.use("/project", projectRouter);
+router.use("/project", authMiddleware, projectRouter);
 
 router.post("/signup", async (req, res) => {
   try {
@@ -77,6 +78,5 @@ router.post("/signin", async (req, res) => {
     res.status(500).json({ error: error.message || "Something went Wrong" });
   }
 });
-
 
 export default router;
