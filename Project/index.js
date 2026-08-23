@@ -22,7 +22,7 @@ app.get("/", (req, res) => {
   res.json({ message: "Welcome to Home" });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
+  await connectDB();
   console.log("Server Started");
-  connectDB();
 });
