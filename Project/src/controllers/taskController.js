@@ -4,7 +4,25 @@ import { taskModel } from "./../models/taskModel.js";
 async function getProjectTasks(req, res) {
   try {
     const projectId = req.project._id;
-    const tasks = await taskModel.find({ projectId });
+    const tasks = await taskModel
+      .find({ projectId })
+      .populate("projectId", "projectName -_id")
+      .populate("assigneeId", "username -_id")
+      .select("-__v")
+      .lean();
+
+    const formattedTasks = tasks.map((task) => {
+      return {
+        _id: task._id,
+        title: task.title,
+        description: task.description,
+        completed: task.completed,
+        projectName: task.projectId.projectName,
+        assignee: task.assigneeId.username,
+        createdAt: task.createdAt,
+        updatedAt: task.updatedAt,
+      };
+    });
 
     res.locals.audit = {
       action: "READ",
@@ -12,7 +30,7 @@ async function getProjectTasks(req, res) {
       resourceType: "PROJECT",
     };
 
-    res.status(200).json(tasks);
+    res.status(200).json(formattedTasks);
   } catch (error) {
     res.status(500).json({ message: error.message || "Something went wrong" });
   }
@@ -34,11 +52,9 @@ async function addNewTask(req, res) {
       !project.assignedUsers.includes(assigneeId) &&
       project.owner.toString() !== assigneeId
     ) {
-      return res
-        .status(400)
-        .json({
-          message: "Target assignee is not authorized on this project scope.",
-        });
+      return res.status(400).json({
+        message: "Target assignee is not authorized on this project scope.",
+      });
     }
 
     const isTaskExists = await taskModel.findOne({
@@ -86,11 +102,9 @@ async function updateTask(req, res) {
     }
 
     if (assigneeId && req.role !== "MANAGER") {
-      return res
-        .status(403)
-        .json({
-          message: "Task assignment modification requires MANAGER privileges.",
-        });
+      return res.status(403).json({
+        message: "Task update needs MANAGER role.",
+      });
     }
 
     const updateTaskPayload = {};

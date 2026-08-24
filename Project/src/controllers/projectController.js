@@ -4,8 +4,23 @@ import { taskModel } from "./../models/taskModel.js";
 async function getUserProjects(req, res) {
   try {
     const userId = req.userId;
-    const projects = await projectModel.find({
-      $or: [{ owner: userId }, { assignedUsers: userId }],
+    const projects = await projectModel
+      .find({
+        $or: [{ owner: userId }, { assignedUsers: userId }],
+      })
+      .populate("owner", "username -_id")
+      .populate("assignedUsers", "username -_id")
+      .select("-__v")
+      .lean();
+
+    const formattedProjects = projects.map((project) => {
+      return {
+        _id: project._id,
+        projectName: project.projectName,
+        owner: project.owner.username,
+        assignedUsers: project.assignedUsers.map((user) => user.username),
+        createdAt: project.createdAt,
+      };
     });
 
     res.locals.audit = {
@@ -15,7 +30,7 @@ async function getUserProjects(req, res) {
       actorId: userId,
     };
 
-    res.status(200).json(projects);
+    res.status(200).json(formattedProjects);
   } catch (error) {
     res.status(500).json({ message: error.message || "Something went wrong" });
   }
@@ -82,9 +97,9 @@ async function assignProjectUsers(req, res) {
     const project = req.project;
 
     if (project.owner.toString() !== req.userId) {
-      return res
-        .status(403)
-        .json({ message: "Only the project owner can update assignments." });
+      return res.status(403).json({
+        message: "Only the project owner can assign users to this Project.",
+      });
     }
 
     project.assignedUsers = assignedUsers;
@@ -97,15 +112,29 @@ async function assignProjectUsers(req, res) {
       actorId: req.userId,
     };
 
-    return res.status(200).json({ message: "Project assignments updated." });
+    return res
+      .status(200)
+      .json({ message: "Successfully assigned the users for the project." });
   } catch (error) {
-    res.status(500).json({ error: error.message || "Assignment failed." });
+    res.status(500).json({ error: error.message || "Assigning users failed." });
   }
 }
 
 async function getProject(req, res) {
   try {
     const project = req.project;
+
+    await project
+      .populate("owner", "username -_id")
+      .populate("assignedUsers", "username -_id");
+
+    const formattedProject = {
+      _id: project._id,
+      projectName: project.projectName,
+      owner: project.owner.username,
+      assignedUsers: project.assignedUsers.map((u) => u.username),
+      createdAt: project.createdAt,
+    };
 
     res.locals.audit = {
       action: "READ",
@@ -114,7 +143,7 @@ async function getProject(req, res) {
       actorId: req.userId,
     };
 
-    return res.status(200).json(project);
+    return res.status(200).json(formattedProject);
   } catch (error) {
     res.status(500).json({ error: error.message || "Something went wrong" });
   }
@@ -129,7 +158,7 @@ async function updateProject(req, res) {
 
     if (project.owner.toString() !== userId) {
       return res.status(403).json({
-        message: "Only the project owner can mutate project properties.",
+        message: "Only the project owner can change the project details.",
       });
     }
 
@@ -164,7 +193,7 @@ async function deleteProject(req, res) {
     if (req.project.owner.toString() !== userId) {
       return res
         .status(403)
-        .json({ message: "Only the project owner can execute deletion." });
+        .json({ message: "Only the project owner can delete the project." });
     }
 
     await projectModel.deleteOne({ _id: projectId });
