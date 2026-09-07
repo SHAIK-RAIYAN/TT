@@ -2,7 +2,43 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { projectModel } from "../models/projectModel.js";
 import { userModel } from "../models/userModel.js";
-import { JWT_SECRET, SALT_ROUNDS } from "./../config/config.js";
+import {
+  JWT_SECRET,
+  mailPass,
+  mailUser,
+  SALT_ROUNDS,
+} from "./../config/config.js";
+import nodemailer from "nodemailer";
+
+const transporter = nodemailer.createTransport({
+  service: "gmail",
+  auth: {
+    user: mailUser,
+    pass: mailPass,
+  },
+});
+
+async function sendEmail(toEmail, subject, message, res) {
+  if (!toEmail || !subject || !message) {
+    return res
+      .status(400)
+      .json({ message: "email, subject and message are required." });
+  }
+
+  try {
+    const info = await transporter.sendMail({
+      from: `"My App" <${mailUser}>`,
+      to: toEmail,
+      subject,
+      html: message,
+    });
+
+    return info;
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: "Failed to dispatch email." });
+  }
+}
 
 async function getUser(req, res) {
   try {
@@ -72,26 +108,128 @@ async function updateUsername(req, res) {
   }
 }
 
-async function signUp(req, res) {
+async function forgotPassword(req, res) {
   try {
-    const { username, password, role = "USER", projectName = null } = req.body;
-
-    if (!username || !password) {
-      return res
-        .status(400)
-        .json({ message: "username and password are required." });
+    const { email } = req.body;
+    const user = await userModel.findOne({ email });
+    if (!user) {
+      return res.status(400).json({ message: "No user with that email" });
     }
 
-    const isUserExist = await userModel.findOne({ username });
+    const otp = Math.floor(100000 + Math.random() * 900000);
+    const hashedOtp = await bcrypt.hash(otp.toString(), SALT_ROUNDS);
+
+    user.resetPasswordOtp = hashedOtp;
+    user.resetPasswordOtpExpiry = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
+
+    const message = `<h2>Password Reset</h2>
+    <p>Your OTP is:</p>
+    <h1>${otp}</h1>
+    <p>
+      <a href="http://localhost:3000/user/reset-password">
+        Reset Password
+      </a>
+    </p>`;
+
+    await sendEmail(user.email, "Password Reset OTP", message, res);
+
+    return res.status(200).json({
+      message: "OTP sent to Email. Reset your password using that OTP",
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ error: "Internal server error." });
+  }
+}
+
+async function resetPassword(req, res) {
+  try {
+    const { email, otp, newPassword } = req.body;
+
+    if (!email || !otp || !newPassword) {
+      return res
+        .status(400)
+        .json({ message: "email, otp and newPassword are required." });
+    }
+
+    const user = await userModel
+      .findOne({ email })
+      .select("+resetPasswordOtp +resetPasswordOtpExpiry");
+
+    if (!user) {
+      return res.status(400).json({ message: "No user with that email." });
+    }
+
+    if (!user.resetPasswordOtp || !user.resetPasswordOtpExpiry) {
+      return res.status(400).json({
+        message: "No password reset request found. Please request a new OTP.",
+      });
+    }
+
+    const isExpired = user.resetPasswordOtpExpiry < Date.now();
+    if (isExpired) {
+      return res.status(400).json({ message: "OTP expired. Please try again" });
+    }
+
+    const isValidOtp = await bcrypt.compare(
+      otp.toString(),
+      user.resetPasswordOtp,
+    );
+
+    if (!isValidOtp) {
+      return res.status(400).json({
+        message: "Incorrect OTP.",
+      });
+    }
+
+    const hashedPass = await bcrypt.hash(newPassword, SALT_ROUNDS);
+
+    user.password = hashedPass;
+    user.resetPasswordOtp = undefined;
+    user.resetPasswordOtpExpiry = undefined;
+    await user.save();
+
+    return res
+      .status(200)
+      .json({ message: "Successfully changed new password" });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ error: "Internal server error." });
+  }
+}
+
+async function signUp(req, res) {
+  try {
+    const {
+      username,
+      password,
+      email,
+      role = "USER",
+      projectName = null,
+    } = req.body;
+
+    if (!username || !password || !email) {
+      return res
+        .status(400)
+        .json({ message: "username and password and email are required." });
+    }
+
+    const isUserExist = await userModel.findOne({
+      $or: [{ username }, { email }],
+    });
 
     if (isUserExist) {
-      return res.status(400).json({ message: "Username already exists" });
+      return res
+        .status(400)
+        .json({ message: "Username or email already exists" });
     }
 
     const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
 
     const newUser = await userModel.create({
       username,
+      email,
       password: hashedPassword,
       role,
     });
@@ -122,7 +260,7 @@ async function signUp(req, res) {
       actorId: newUser._id,
     };
 
-    res.status(201).json({ message: "User Created Successfully" });
+    return res.status(201).json({ message: "User Created Successfully" });
   } catch (error) {
     return res
       .status(500)
@@ -172,10 +310,19 @@ async function signIn(req, res) {
       actorId: UserExist._id,
     };
 
-    res.status(200).json({ message: "Login successfull" });
+    return res.status(200).json({ message: "Login successfull" });
   } catch (error) {
-    res.status(500).json({ error: error.message || "Something went Wrong" });
+    return res
+      .status(500)
+      .json({ error: error.message || "Something went Wrong" });
   }
 }
 
-export { getUser, signIn, signUp, updateUsername };
+export {
+  getUser,
+  signIn,
+  signUp,
+  updateUsername,
+  forgotPassword,
+  resetPassword,
+};
